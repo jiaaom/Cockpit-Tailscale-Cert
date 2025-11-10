@@ -6,15 +6,29 @@
 
 set -euo pipefail
 
-# Automatically detect the Tailscale hostname
+# Automatically detect the Tailscale hostname and DNS name
 HOSTNAME=$(tailscale status 2>/dev/null | head -1 | awk '{print $2}' || true)
-# Alternative: use grep to avoid SIGPIPE issues
 if [[ -z "$HOSTNAME" ]]; then
     HOSTNAME=$(tailscale status 2>/dev/null | grep -m1 "^100\." | awk '{print $2}' || true)
 fi
 
 if [[ -z "$HOSTNAME" ]]; then
     echo "ERROR: Could not determine Tailscale hostname"
+    exit 1
+fi
+
+# Get the full DNS name for certificate requests
+if command -v python3 &> /dev/null; then
+    DNS_NAME=$(tailscale status --json | python3 -c "import sys, json; data = json.load(sys.stdin); print(data['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
+fi
+
+# Fallback if python3 not available or JSON parsing failed
+if [[ -z "$DNS_NAME" ]]; then
+    DNS_NAME=$(tailscale status --json 2>/dev/null | grep -o '"DNSName":[[:space:]]*"[^"]*"' | cut -d'"' -f4 | sed 's/\.$//' || true)
+fi
+
+if [[ -z "$DNS_NAME" ]]; then
+    echo "ERROR: Could not determine Tailscale DNS name"
     exit 1
 fi
 
@@ -33,7 +47,7 @@ log "Detected hostname: $HOSTNAME"
 
 # Request new certificate from Tailscale
 log "Requesting certificate from Tailscale..."
-if tailscale cert "$HOSTNAME"; then
+if tailscale cert "$DNS_NAME"; then
     log "Certificate successfully obtained from Tailscale"
 else
     log "ERROR: Failed to obtain certificate from Tailscale"
@@ -41,7 +55,7 @@ else
 fi
 
 # Check if certificate files exist
-if [[ ! -f "${HOSTNAME}.crt" ]] || [[ ! -f "${HOSTNAME}.key" ]]; then
+if [[ ! -f "${DNS_NAME}.crt" ]] || [[ ! -f "${DNS_NAME}.key" ]]; then
     log "ERROR: Certificate files not found in current directory"
     exit 1
 fi
@@ -55,7 +69,7 @@ fi
 
 # Combine certificate and key
 log "Creating combined certificate file..."
-cat "${HOSTNAME}.crt" "${HOSTNAME}.key" > "$COMBINED_CERT"
+cat "${DNS_NAME}.crt" "${DNS_NAME}.key" > "$COMBINED_CERT"
 
 # Set proper permissions
 log "Setting permissions..."
@@ -64,7 +78,7 @@ chown root:cockpit-ws "$COMBINED_CERT"
 
 # Clean up temporary certificate files
 log "Cleaning up temporary files..."
-rm -f "${HOSTNAME}.crt" "${HOSTNAME}.key"
+rm -f "${DNS_NAME}.crt" "${DNS_NAME}.key"
 
 # Restart Cockpit to use new certificate
 log "Restarting Cockpit service..."

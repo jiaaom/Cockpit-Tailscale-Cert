@@ -50,10 +50,11 @@ fi
 
 print_info "Starting Cockpit Tailscale certificate installation..."
 
-# Get Tailscale hostname
+# Get Tailscale hostname and DNS name
 print_info "Detecting Tailscale hostname..."
+
+# Get the short hostname for display
 HOSTNAME=$(tailscale status 2>/dev/null | head -1 | awk '{print $2}' || true)
-# Alternative: use grep to avoid SIGPIPE issues
 if [[ -z "$HOSTNAME" ]]; then
     HOSTNAME=$(tailscale status 2>/dev/null | grep -m1 "^100\." | awk '{print $2}' || true)
 fi
@@ -63,7 +64,25 @@ if [[ -z "$HOSTNAME" ]]; then
     exit 1
 fi
 
+# Get the full DNS name for certificate requests
+if command -v python3 &> /dev/null; then
+    DNS_NAME=$(tailscale status --json | python3 -c "import sys, json; data = json.load(sys.stdin); print(data['Self']['DNSName'].rstrip('.'))" 2>/dev/null)
+fi
+
+# Fallback if python3 not available or JSON parsing failed
+if [[ -z "$DNS_NAME" ]]; then
+    # Try to extract from status output (format: hostname.tailnet.ts.net.)
+    DNS_NAME=$(tailscale status --json 2>/dev/null | grep -o '"DNSName":[[:space:]]*"[^"]*"' | cut -d'"' -f4 | sed 's/\.$//' || true)
+fi
+
+# Last resort: construct from hostname (may not work for custom tailnets)
+if [[ -z "$DNS_NAME" ]]; then
+    print_error "Could not determine Tailscale DNS name. Please ensure Tailscale is running."
+    exit 1
+fi
+
 print_info "Detected hostname: $HOSTNAME"
+print_info "DNS name: $DNS_NAME"
 
 # Certificate directory and file paths
 CERT_DIR="/etc/cockpit/ws-certs.d"
@@ -104,15 +123,15 @@ if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
     # Change to /tmp to avoid cluttering current directory
     cd /tmp
 
-    if tailscale cert "$HOSTNAME"; then
+    if tailscale cert "$DNS_NAME"; then
         print_info "Certificate successfully obtained from Tailscale"
     else
         print_error "Failed to obtain certificate from Tailscale"
         exit 1
     fi
 
-    # Check if certificate files exist
-    if [[ ! -f "/tmp/${HOSTNAME}.crt" ]] || [[ ! -f "/tmp/${HOSTNAME}.key" ]]; then
+    # Check if certificate files exist (tailscale cert creates files with DNS name)
+    if [[ ! -f "/tmp/${DNS_NAME}.crt" ]] || [[ ! -f "/tmp/${DNS_NAME}.key" ]]; then
         print_error "Certificate files not found in /tmp"
         exit 1
     fi
@@ -129,7 +148,7 @@ if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
 
     # Combine certificate and key
     print_info "Creating combined certificate file..."
-    cat "/tmp/${HOSTNAME}.crt" "/tmp/${HOSTNAME}.key" > "$COMBINED_CERT"
+    cat "/tmp/${DNS_NAME}.crt" "/tmp/${DNS_NAME}.key" > "$COMBINED_CERT"
 
     # Set proper permissions
     print_info "Setting permissions..."
@@ -145,7 +164,7 @@ if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
 
     # Clean up temporary certificate files
     print_info "Cleaning up temporary files..."
-    rm -f "/tmp/${HOSTNAME}.crt" "/tmp/${HOSTNAME}.key"
+    rm -f "/tmp/${DNS_NAME}.crt" "/tmp/${DNS_NAME}.key"
 
     # Backup and disable self-signed certificates
     if [[ -f "$SELF_SIGNED_CERT" ]] && [[ -f "$SELF_SIGNED_KEY" ]]; then
