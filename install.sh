@@ -43,7 +43,7 @@ if ! command -v tailscale &> /dev/null; then
 fi
 
 # Check if Cockpit is installed
-if ! systemctl list-unit-files | grep -q cockpit.socket; then
+if ! systemctl list-unit-files --no-pager cockpit.socket &> /dev/null; then
     print_error "Cockpit is not installed. Please install Cockpit first."
     exit 1
 fi
