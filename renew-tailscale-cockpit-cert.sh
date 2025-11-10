@@ -7,7 +7,11 @@
 set -euo pipefail
 
 # Automatically detect the Tailscale hostname
-HOSTNAME=$(tailscale status | head -1 | awk '{print $2}')
+HOSTNAME=$(tailscale status 2>/dev/null | head -1 | awk '{print $2}' || true)
+# Alternative: use grep to avoid SIGPIPE issues
+if [[ -z "$HOSTNAME" ]]; then
+    HOSTNAME=$(tailscale status 2>/dev/null | grep -m1 "^100\." | awk '{print $2}' || true)
+fi
 
 if [[ -z "$HOSTNAME" ]]; then
     echo "ERROR: Could not determine Tailscale hostname"
