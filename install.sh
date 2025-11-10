@@ -11,6 +11,9 @@
 
 set -euo pipefail
 
+# Get the directory where this script is located (before we cd anywhere)
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+
 # Color codes for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -119,6 +122,7 @@ fi
 # Request certificate from Tailscale if needed
 if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
     print_info "Requesting certificate from Tailscale..."
+    print_info "Running: tailscale cert $DNS_NAME"
 
     # Change to /tmp to avoid cluttering current directory
     cd /tmp
@@ -173,9 +177,6 @@ if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
         mv "$SELF_SIGNED_KEY" "${SELF_SIGNED_KEY}.bak" 2>/dev/null || true
     fi
 fi
-
-# Get the directory where this script is located
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 
 # Install renewal script
 print_info "Installing renewal script..."
