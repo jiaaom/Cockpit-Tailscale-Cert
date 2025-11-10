@@ -1,0 +1,15 @@
+[Unit]
+Description=Timer for Tailscale certificate renewal for Cockpit
+Requires=tailscale-cockpit-cert-renewal.service
+
+[Timer]
+# Run once a month (Tailscale certs are valid for 90 days)
+OnCalendar=monthly
+# Run 5 minutes after boot if we missed the scheduled time
+OnBootSec=5min
+# Add some randomization to prevent all machines renewing at once
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
