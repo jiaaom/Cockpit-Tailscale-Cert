@@ -82,8 +82,15 @@ cp "${DNS_NAME}.key" "$KEY_FILE"
 log "Setting permissions..."
 chmod 644 "$CERT_FILE"
 chmod 600 "$KEY_FILE"
-chown root:cockpit-ws "$CERT_FILE"
-chown root:cockpit-ws "$KEY_FILE"
+
+# Check if cockpit-ws group exists, otherwise use root
+if getent group cockpit-ws > /dev/null 2>&1; then
+    chown root:cockpit-ws "$CERT_FILE"
+    chown root:cockpit-ws "$KEY_FILE"
+else
+    chown root:root "$CERT_FILE"
+    chown root:root "$KEY_FILE"
+fi
 
 # Clean up temporary certificate files
 log "Cleaning up temporary files..."
