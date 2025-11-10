@@ -52,7 +52,7 @@ print_info "Starting Cockpit Tailscale certificate installation..."
 
 # Get Tailscale hostname
 print_info "Detecting Tailscale hostname..."
-HOSTNAME=$(tailscale status --json | grep -o '"HostName":"[^"]*"' | cut -d'"' -f4 | head -n1)
+HOSTNAME=$(tailscale status | head -1 | awk '{print $2}')
 
 if [[ -z "$HOSTNAME" ]]; then
     print_error "Could not determine Tailscale hostname. Is Tailscale running?"
@@ -212,8 +212,13 @@ fi
 print_info "Checking timer status..."
 systemctl list-timers tailscale-cockpit-cert-renewal.timer --no-pager
 
-# Get Tailscale URL
-TAILSCALE_URL=$(tailscale status --json | grep -o '"DNSName":"[^"]*"' | cut -d'"' -f4 | head -n1)
+# Get Tailscale URL (use python if available, otherwise construct from hostname)
+if command -v python3 &> /dev/null; then
+    TAILSCALE_URL=$(tailscale status --json | python3 -c "import sys, json; data = json.load(sys.stdin); print(data['Self']['DNSName'].rstrip('.'))" 2>/dev/null || echo "${HOSTNAME}.ts.net")
+else
+    # Fallback: construct from hostname (may not be accurate for custom domains)
+    TAILSCALE_URL="${HOSTNAME}.ts.net"
+fi
 
 echo ""
 print_info "============================================"

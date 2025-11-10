@@ -7,7 +7,7 @@
 set -euo pipefail
 
 # Automatically detect the Tailscale hostname
-HOSTNAME=$(tailscale status --json | grep -o '"HostName":"[^"]*"' | cut -d'"' -f4 | head -n1)
+HOSTNAME=$(tailscale status | head -1 | awk '{print $2}')
 
 if [[ -z "$HOSTNAME" ]]; then
     echo "ERROR: Could not determine Tailscale hostname"
