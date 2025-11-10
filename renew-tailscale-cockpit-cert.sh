@@ -33,7 +33,8 @@ if [[ -z "$DNS_NAME" ]]; then
 fi
 
 CERT_DIR="/etc/cockpit/ws-certs.d"
-COMBINED_CERT="${CERT_DIR}/10-tailscale.cert"
+CERT_FILE="${CERT_DIR}/10-tailscale.cert"
+KEY_FILE="${CERT_DIR}/10-tailscale.key"
 LOG_FILE="/var/log/tailscale-cockpit-cert-renewal.log"
 
 # Function to log messages
@@ -60,21 +61,29 @@ if [[ ! -f "${DNS_NAME}.crt" ]] || [[ ! -f "${DNS_NAME}.key" ]]; then
     exit 1
 fi
 
-# Backup existing certificate if it exists
-if [[ -f "$COMBINED_CERT" ]]; then
-    BACKUP="${COMBINED_CERT}.$(date +%Y%m%d-%H%M%S).bak"
+# Backup existing certificates if they exist
+if [[ -f "$CERT_FILE" ]]; then
+    BACKUP="${CERT_FILE}.$(date +%Y%m%d-%H%M%S).bak"
     log "Backing up existing certificate to $BACKUP"
-    cp "$COMBINED_CERT" "$BACKUP"
+    cp "$CERT_FILE" "$BACKUP"
+fi
+if [[ -f "$KEY_FILE" ]]; then
+    BACKUP="${KEY_FILE}.$(date +%Y%m%d-%H%M%S).bak"
+    log "Backing up existing key to $BACKUP"
+    cp "$KEY_FILE" "$BACKUP"
 fi
 
-# Combine certificate and key
-log "Creating combined certificate file..."
-cat "${DNS_NAME}.crt" "${DNS_NAME}.key" > "$COMBINED_CERT"
+# Copy certificate and key as separate files
+log "Installing certificate and key files..."
+cp "${DNS_NAME}.crt" "$CERT_FILE"
+cp "${DNS_NAME}.key" "$KEY_FILE"
 
 # Set proper permissions
 log "Setting permissions..."
-chmod 640 "$COMBINED_CERT"
-chown root:cockpit-ws "$COMBINED_CERT"
+chmod 644 "$CERT_FILE"
+chmod 600 "$KEY_FILE"
+chown root:cockpit-ws "$CERT_FILE"
+chown root:cockpit-ws "$KEY_FILE"
 
 # Clean up temporary certificate files
 log "Cleaning up temporary files..."
@@ -91,7 +100,7 @@ fi
 
 # Verify certificate expiration date
 if command -v openssl &> /dev/null; then
-    EXPIRY=$(openssl x509 -in "$COMBINED_CERT" -noout -enddate | cut -d= -f2)
+    EXPIRY=$(openssl x509 -in "$CERT_FILE" -noout -enddate | cut -d= -f2)
     log "New certificate expires: $EXPIRY"
 fi
 

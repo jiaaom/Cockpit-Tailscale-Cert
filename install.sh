@@ -89,17 +89,18 @@ print_info "DNS name: $DNS_NAME"
 
 # Certificate directory and file paths
 CERT_DIR="/etc/cockpit/ws-certs.d"
-COMBINED_CERT="${CERT_DIR}/10-tailscale.cert"
+CERT_FILE="${CERT_DIR}/10-tailscale.cert"
+KEY_FILE="${CERT_DIR}/10-tailscale.key"
 SELF_SIGNED_CERT="${CERT_DIR}/0-self-signed.cert"
 SELF_SIGNED_KEY="${CERT_DIR}/0-self-signed.key"
 
 # Check if Tailscale certificate already exists
-if [[ -f "$COMBINED_CERT" ]]; then
-    print_warning "Tailscale certificate already exists at $COMBINED_CERT"
+if [[ -f "$CERT_FILE" ]]; then
+    print_warning "Tailscale certificate already exists at $CERT_FILE"
 
     # Check if it's still valid
     if command -v openssl &> /dev/null; then
-        EXPIRY=$(openssl x509 -in "$COMBINED_CERT" -noout -enddate | cut -d= -f2)
+        EXPIRY=$(openssl x509 -in "$CERT_FILE" -noout -enddate | cut -d= -f2)
         EXPIRY_EPOCH=$(date -d "$EXPIRY" +%s 2>/dev/null || date -j -f "%b %d %T %Y %Z" "$EXPIRY" +%s 2>/dev/null)
         CURRENT_EPOCH=$(date +%s)
         DAYS_LEFT=$(( (EXPIRY_EPOCH - CURRENT_EPOCH) / 86400 ))
@@ -120,7 +121,7 @@ if [[ -f "$COMBINED_CERT" ]]; then
 fi
 
 # Request certificate from Tailscale if needed
-if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
+if [[ ! -f "$CERT_FILE" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
     print_info "Requesting certificate from Tailscale..."
     print_info "Running: tailscale cert $DNS_NAME"
 
@@ -143,27 +144,36 @@ if [[ ! -f "$COMBINED_CERT" ]] || [[ ${REPLY:-n} =~ ^[Yy]$ ]]; then
     # Create cert directory if it doesn't exist
     mkdir -p "$CERT_DIR"
 
-    # Backup existing certificate if it exists
-    if [[ -f "$COMBINED_CERT" ]]; then
-        BACKUP="${COMBINED_CERT}.$(date +%Y%m%d-%H%M%S).bak"
+    # Backup existing certificates if they exist
+    if [[ -f "$CERT_FILE" ]]; then
+        BACKUP="${CERT_FILE}.$(date +%Y%m%d-%H%M%S).bak"
         print_info "Backing up existing certificate to $BACKUP"
-        cp "$COMBINED_CERT" "$BACKUP"
+        cp "$CERT_FILE" "$BACKUP"
+    fi
+    if [[ -f "$KEY_FILE" ]]; then
+        BACKUP="${KEY_FILE}.$(date +%Y%m%d-%H%M%S).bak"
+        print_info "Backing up existing key to $BACKUP"
+        cp "$KEY_FILE" "$BACKUP"
     fi
 
-    # Combine certificate and key
-    print_info "Creating combined certificate file..."
-    cat "/tmp/${DNS_NAME}.crt" "/tmp/${DNS_NAME}.key" > "$COMBINED_CERT"
+    # Copy certificate and key as separate files
+    print_info "Installing certificate and key files..."
+    cp "/tmp/${DNS_NAME}.crt" "$CERT_FILE"
+    cp "/tmp/${DNS_NAME}.key" "$KEY_FILE"
 
     # Set proper permissions
     print_info "Setting permissions..."
-    chmod 640 "$COMBINED_CERT"
+    chmod 644 "$CERT_FILE"
+    chmod 600 "$KEY_FILE"
 
     # Check if cockpit-ws group exists, otherwise use root
     if getent group cockpit-ws > /dev/null 2>&1; then
-        chown root:cockpit-ws "$COMBINED_CERT"
+        chown root:cockpit-ws "$CERT_FILE"
+        chown root:cockpit-ws "$KEY_FILE"
     else
         print_warning "cockpit-ws group not found, using root:root"
-        chown root:root "$COMBINED_CERT"
+        chown root:root "$CERT_FILE"
+        chown root:root "$KEY_FILE"
     fi
 
     # Clean up temporary certificate files
@@ -227,8 +237,8 @@ else
 fi
 
 # Display certificate information
-if command -v openssl &> /dev/null; then
-    EXPIRY=$(openssl x509 -in "$COMBINED_CERT" -noout -enddate | cut -d= -f2)
+if command -v openssl &> /dev/null && [[ -f "$CERT_FILE" ]]; then
+    EXPIRY=$(openssl x509 -in "$CERT_FILE" -noout -enddate | cut -d= -f2)
     print_info "Certificate expires: $EXPIRY"
 fi
 
