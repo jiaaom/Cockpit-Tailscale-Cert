@@ -22,7 +22,30 @@ This project provides scripts and systemd units to automatically obtain and rene
 - [Cockpit](https://cockpit-project.org/) installed
 - Root/sudo access
 
-## Installation
+## Quick Installation
+
+The easiest way to install is using the automated installation script:
+
+```bash
+# Clone the repository
+git clone https://github.com/jiaaom/Cockpit-Tailscale-Cert.git
+cd Cockpit-Tailscale-Cert
+
+# Run the installation script
+sudo ./install.sh
+```
+
+The script will:
+- Automatically detect your Tailscale hostname
+- Request and install the Tailscale certificate (if not already present)
+- Set up automatic monthly certificate renewal
+- Configure and restart Cockpit with the new certificate
+
+That's it! You can now access Cockpit securely using your Tailscale URL.
+
+## Manual Installation
+
+If you prefer to install manually or need more control:
 
 ### 1. Initial Certificate Setup
 
@@ -50,10 +73,6 @@ sudo systemctl restart cockpit.socket
 ### 2. Install Automatic Renewal
 
 ```bash
-# Clone the repository
-git clone https://github.com/jiaaom/Cockpit-Tailscale-Cert.git
-cd Cockpit-Tailscale-Cert
-
 # Make the script executable and copy to system location
 chmod +x renew-tailscale-cockpit-cert.sh
 sudo cp renew-tailscale-cockpit-cert.sh /usr/local/bin/
